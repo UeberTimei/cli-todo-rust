@@ -23,7 +23,7 @@ fn main() -> io::Result<()> {
             println!("No tasks");
         } else {
             for (i, task) in tasks.iter().enumerate() {
-                let status = if task.done { "Done" } else { "-" };
+                let status = if task.done { "✅" } else { "-" };
                 println!("{}. {} | {}", i + 1, task.name, status);
             }
         }
@@ -64,7 +64,6 @@ fn main() -> io::Result<()> {
                     }
                 }
             }
-            // Logic for 'd' (toggle) and 'q' (quit) remains as useful additions
             KeyCode::Char('d') => {
                 if tasks.is_empty() {
                     continue;
