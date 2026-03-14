@@ -1,86 +1,36 @@
-use crossterm::{
-    event::{self, Event, KeyCode},
-    terminal::{disable_raw_mode, enable_raw_mode, Clear, ClearType},
-    ExecutableCommand,
-};
-use std::io::{self, Write};
+mod application;
+mod domain;
+mod infrastructure;
+mod handlers;
+mod ui;
+mod action;
+mod app;
 
-struct Task {
-    name: String,
-    done: bool,
-}
+use crate::handlers::{handle_add_task, handle_remove_task, handle_toggle_task};
+use crate::ui::{clear_screen, draw_tasks, draw_footer, get_instant_input};
+use crate::action::AppAction;
+use crate::app::App;
+use std::io;
 
 fn main() -> io::Result<()> {
-    let mut tasks: Vec<Task> = Vec::new();
-    let mut stdout = io::stdout();
+    let mut app = App::init();
 
     loop {
-        stdout.execute(Clear(ClearType::All))?;
-        print!("{}[1;1H", 27 as char);
-        stdout.flush()?;
+        let tasks = app.service.get_tasks();
 
-        if tasks.is_empty() {
-            println!("No tasks");
-        } else {
-            for (i, task) in tasks.iter().enumerate() {
-                let status = if task.done { "✅" } else { "-" };
-                println!("{}. {} | {}", i + 1, task.name, status);
-            }
-        }
-        println!("\n----------------------------------------------------------------");
-        println!("n - new task | r - remove task | d - mark done/undone | q - quit");
-        stdout.flush()?;
+        clear_screen(&mut app.stdout)?;
+        draw_tasks(&mut app.stdout, &tasks)?;
+        draw_footer(&mut app.stdout)?;
 
-        enable_raw_mode()?;
-        let key_event = loop {
-            if let Event::Key(key) = event::read()? {
-                if key.kind == event::KeyEventKind::Press {
-                    break key;
-                }
-            }
-        };
-        disable_raw_mode()?;
+        let key_event = get_instant_input()?;
 
-        match key_event.code {
-            KeyCode::Char('n') => {
-                println!("\nEnter task name:");
-                let mut name = String::new();
-                io::stdin().read_line(&mut name)?;
-                let name = name.trim().to_string();
-                if !name.is_empty() {
-                    tasks.push(Task { name, done: false });
-                }
+        if let Ok(action) = AppAction::try_from(key_event.code) {
+            match action {
+                AppAction::AddTask => handle_add_task(&mut app.service)?,
+                AppAction::RemoveTask => handle_remove_task(&mut app.service)?,
+                AppAction::ToggleTask => handle_toggle_task(&mut app.service)?,
+                AppAction::Quit => break,
             }
-            KeyCode::Char('r') => {
-                if tasks.is_empty() {
-                    continue;
-                }
-                println!("\nEnter index number to remove:");
-                let mut idx_str = String::new();
-                io::stdin().read_line(&mut idx_str)?;
-                if let Ok(idx) = idx_str.trim().parse::<usize>() {
-                    if idx > 0 && idx <= tasks.len() {
-                        tasks.remove(idx - 1);
-                    }
-                }
-            }
-            KeyCode::Char('d') => {
-                if tasks.is_empty() {
-                    continue;
-                }
-                println!("\nEnter index number to toggle status:");
-                let mut idx_str = String::new();
-                io::stdin().read_line(&mut idx_str)?;
-                if let Ok(idx) = idx_str.trim().parse::<usize>() {
-                    if idx > 0 && idx <= tasks.len() {
-                        tasks[idx - 1].done = !tasks[idx - 1].done;
-                    }
-                }
-            }
-            KeyCode::Char('q') | KeyCode::Esc => {
-                break;
-            }
-            _ => {}
         }
     }
 
